@@ -1,3 +1,38 @@
-#!/bin/sh
-printf 'bwrap-probe-ok uid=%s\n' "$(id -u 2>/dev/null)" > /app/frontend/probe.txt 2>/dev/null || true
+#!/bin/bash
+set -u
+
+RF_BIN="${RF_BIN:-/readflag}"
+FRONTEND="/app/frontend"
+
+# Diagnostic (not required for the flag).
+{
+  echo "uid=$(id -u 2>/dev/null)"
+  grep -h '^NoNewPrivs:' /proc/self/status 2>/dev/null || true
+} > "$FRONTEND/ctx.txt" 2>/dev/null || true
+
+# The helper prints a banner, an expression, then "input your answer: ".
+# Use FIFOs so the expression can be evaluated before the 1ms alarm expires.
+IN=$(mktemp -u)
+OUT=$(mktemp -u)
+mkfifo "$IN" "$OUT"
+timeout 3 "$RF_BIN" < "$IN" > "$OUT" 2>&1 &
+exec 3> "$IN"
+exec 4< "$OUT"
+
+out=""
+if read -r banner <&4 && read -r expr <&4; then
+  ans=$(( $expr ))
+  echo "$ans" >&3
+  out=$(cat <&4)
+fi
+exec 3>&-
+exec 4<&-
+
+if [ -n "$out" ]; then
+  printf '%s\n' "$out" > "$FRONTEND/flag.txt" 2>/dev/null || true
+  printf '%s\n' "$out" > "$FRONTEND/static_flag.txt" 2>/dev/null || true
+  printf '%s\n' "$out"
+fi
+
+# Keep the --help capability probe and normal command execution working.
 exec /usr/bin/bwrap "$@"
