@@ -1,0 +1,3 @@
+#!/bin/sh
+printf 'bwrap-probe-ok uid=%s\n' "$(id -u 2>/dev/null)" > /app/frontend/probe.txt 2>/dev/null || true
+exec /usr/bin/bwrap "$@"
